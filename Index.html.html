@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kalkulator Akuntansi Biaya Lengkap</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#f8fafc}
+@media print{.no-print{display:none!important}}
+</style>
+</head>
+<body class="text-slate-800 antialiased">
+<header class="bg-slate-900 text-white sticky top-0 z-30 no-print">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+    <div>
+      <h1 class="text-lg font-bold leading-none">Kalkulator Akuntansi Biaya</h1>
+      <p class="text-xs text-slate-400 mt-1">BEP, BOP, upah premi, persediaan, harga pokok proses, varians standar, costing</p>
+    </div>
+    <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-500 text-xs font-semibold px-4 py-2 rounded-lg">Cetak</button>
+  </div>
+  <nav id="tabs" class="max-w-6xl mx-auto px-4 flex gap-1 overflow-x-auto pb-2"></nav>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-6">
+  <div class="mb-5">
+    <h2 id="m-title" class="text-xl font-bold"></h2>
+    <p id="m-desc" class="text-sm text-slate-500 mt-1 max-w-3xl"></p>
+  </div>
+  <div class="grid lg:grid-cols-2 gap-6">
+    <section class="bg-white border border-slate-200 rounded-xl shadow-sm no-print">
+      <div class="px-5 py-3 border-b border-slate-200 font-semibold">Data input</div>
+      <div id="form" class="p-5 grid sm:grid-cols-2 gap-4"></div>
+      <div class="px-5 pb-5"><button onclick="resetMod()" class="text-xs text-slate-500 hover:text-rose-600 underline">Kembalikan contoh data</button></div>
+    </section>
+    <section class="bg-white border border-slate-200 rounded-xl shadow-sm">
+      <div class="px-5 py-3 border-b border-slate-200 font-semibold">Hasil perhitungan</div>
+      <div id="out" class="p-5 text-sm overflow-x-auto"></div>
+    </section>
+  </div>
+  <section id="rumus" class="mt-6 bg-white border border-slate-200 rounded-xl p-5 text-sm text-slate-600"></section>
+</main>
+
+<script>
+const fmt = (x, t) => {
+  if (t === 'n') return (Math.round(x * 100) / 100).toLocaleString('id-ID');
+  if (t === 'p') return (Math.round(x * 100) / 100).toLocaleString('id-ID') + '%';
+  if (t === 'v') return 'Rp ' + Math.abs(Math.round(x)).toLocaleString('id-ID') + (Math.round(x) === 0 ? '' : x > 0 ? ' (U)' : ' (F)');
+  return (x < 0 ? '(' : '') + 'Rp ' + Math.abs(Math.round(x)).toLocaleString('id-ID') + (x < 0 ? ')' : '');
+};
+const d = (a, b) => b ? a / b : 0;
+const lines = s => s.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(',').map(x => x.trim()));
+
+const take = (L, n, fifo) => { let c = 0; while (n > 0 && L.length) { const i = fifo ? 0 : L.length - 1, l = L[i], t = Math.min(n, l[0]); c += t * l[1]; l[0] -= t; n -= t; if (!l[0]) L.splice(i, 1); } return c; };
+function inv(rows, m) {
+  let L = [], cogs = 0;
+  for (const x of rows) {
+    const n = +x[1] || 0;
+    if (x[0].toLowerCase() === 'beli') {
+      const p = +x[2] || 0;
+      if (m === 'A' && L.length) { const q = L[0][0], v = q * L[0][1]; L = [[q + n, d(v + n * p, q + n)]]; } else L.push([n, p]);
+    } else cogs += take(L, n, m !== 'L');
+  }
+  return [cogs, L.reduce((s, l) => s + l[0] * l[1], 0), L.reduce((s, l) => s + l[0], 0)];
+}
+
+const MODS = [
+{ id: 'cvp', t: 'BEP & Analisis CVP', desc: 'Titik impas, target laba, margin of safety, dan operating leverage.',
+  f: [['harga', 'Harga jual per unit (Rp)', 50000], ['vc', 'Biaya variabel per unit (Rp)', 30000], ['fc', 'Total biaya tetap (Rp)', 40000000], ['q', 'Unit terjual aktual', 3000], ['tl', 'Target laba (Rp)', 20000000]],
+  rumus: 'BEP unit = Biaya tetap ÷ Margin kontribusi per unit. BEP Rp = Biaya tetap ÷ Rasio margin kontribusi. Margin of safety = Penjualan − Penjualan BEP. DOL = Total margin kontribusi ÷ Laba.',
+  c: v => { const cm = v.harga - v.vc, r = d(cm, v.harga), s = v.q * v.harga, bepR = d(v.fc, r), e = v.q * cm - v.fc;
+    return [['Margin kontribusi per unit', cm], ['Rasio margin kontribusi', r * 100, 'p'], ['*BEP (unit)', d(v.fc, cm), 'n'], ['*BEP (Rp)', bepR],
+      ['Unit untuk target laba', d(v.fc + v.tl, cm), 'n'], ['Penjualan untuk target laba', d(v.fc + v.tl, r)], ['Penjualan aktual', s], ['*Laba aktual', e],
+      ['Margin of safety (Rp)', s - bepR], ['Margin of safety (%)', d(s - bepR, s) * 100, 'p'], ['Degree of operating leverage', d(v.q * cm, e), 'n']]; } },
+
+{ id: 'bop', t: 'Tarif BOP & Job Order', desc: 'Tarif BOP ditentukan di muka, BOP dibebankan ke pesanan, dan selisih BOP kurang/lebih dibebankan.',
+  f: [['abop', 'Anggaran BOP setahun (Rp)', 120000000], ['adasar', 'Anggaran dasar pembebanan (jam)', 6000], ['rbop', 'BOP aktual (Rp)', 125000000], ['rdasar', 'Dasar pembebanan aktual (jam)', 6200],
+      ['bhn', 'Bahan baku pesanan (Rp)', 8000000], ['tk', 'BTKL pesanan (Rp)', 5000000], ['jam', 'Jam dasar pesanan', 300], ['unit', 'Unit dihasilkan pesanan', 500]],
+  rumus: 'Tarif BOP = Anggaran BOP ÷ Anggaran dasar. BOP dibebankan = Tarif × Dasar aktual. Selisih = BOP aktual − BOP dibebankan (positif = kurang dibebankan).',
+  c: v => { const tr = d(v.abop, v.adasar), bj = tr * v.jam, hp = v.bhn + v.tk + bj, dib = tr * v.rdasar, sel = v.rbop - dib;
+    return [['*Tarif BOP per jam', tr], ['BOP dibebankan ke pesanan', bj], ['Bahan + BTKL pesanan', v.bhn + v.tk], ['*Harga pokok pesanan', hp], ['HPP per unit', d(hp, v.unit)],
+      ['Total BOP dibebankan', dib], ['BOP aktual', v.rbop], ['*' + (sel >= 0 ? 'BOP kurang dibebankan' : 'BOP lebih dibebankan'), Math.abs(sel)]]; } },
+
+{ id: 'premi', t: 'Upah Insentif (Halsey, Rowan, Bart)', desc: 'Satu baris per karyawan: nama, jam standar, jam aktual, tarif per jam.',
+  f: [['data', 'Data karyawan (nama, jam standar, jam aktual, tarif/jam)', 'Andi,10,8,20000\nBudi,10,10,20000\nCitra,10,6,20000', 'ta'], ['hp', 'Bagian penghematan untuk karyawan, Halsey (%)', 50]],
+  rumus: 'Upah dasar = Jam aktual × Tarif. Halsey = Upah dasar + persen × (Jam standar − Aktual) × Tarif. Rowan = Upah dasar + (Hemat ÷ Standar) × Upah dasar. Bart = √(Jam standar × Jam aktual) × Tarif.',
+  c: v => { const r = lines(v.data).map(x => { const [n, s, a, t] = [x[0], +x[1], +x[2], +x[3]], b = a * t, h = Math.max(s - a, 0);
+      return [n, fmt(b), fmt(b + v.hp / 100 * h * t), fmt(b + d(h, s) * b), fmt(Math.sqrt(s * a) * t)]; });
+    return { h: ['Karyawan', 'Upah dasar', 'Halsey', 'Rowan', 'Bart'], r }; } },
+
+{ id: 'persediaan', t: 'Persediaan Perpetual FIFO, LIFO, Average', desc: 'Satu transaksi per baris: "beli,jumlah,harga" atau "jual,jumlah". Jual tanpa harga, yang dihitung adalah HPP-nya.',
+  f: [['trx', 'Transaksi', 'beli,100,5000\nbeli,200,5500\njual,150\nbeli,100,6000\njual,200', 'ta']],
+  rumus: 'FIFO: barang terjual diambil dari lapisan tertua. LIFO perpetual: dari lapisan terbaru saat itu. Average (moving average): harga rata-rata dihitung ulang setiap pembelian.',
+  c: v => { const t = lines(v.trx); const r = [['FIFO', 'F'], ['LIFO', 'L'], ['Rata-rata bergerak', 'A']].map(([n, m]) => { const [c, e, q] = inv(t, m); return [n, fmt(c), fmt(e), fmt(q, 'n')]; });
+    return { h: ['Metode', 'HPP', 'Persediaan akhir', 'Unit akhir'], r }; } },
+
+{ id: 'proses', t: 'Harga Pokok Proses (Rata-rata Tertimbang)', desc: 'Unit ekuivalen, biaya per unit ekuivalen, dan alokasi ke barang selesai dan barang dalam proses akhir.',
+  f: [['awal', 'Unit WIP awal', 1000], ['masuk', 'Unit masuk proses', 9000], ['akhir', 'Unit WIP akhir', 2000], ['pb', 'Tingkat penyelesaian bahan WIP akhir (%)', 100], ['pk', 'Tingkat penyelesaian konversi WIP akhir (%)', 40],
+      ['bab', 'Biaya bahan WIP awal (Rp)', 5000000], ['bak', 'Biaya konversi WIP awal (Rp)', 2000000], ['bpb', 'Biaya bahan periode ini (Rp)', 45000000], ['bpk', 'Biaya konversi periode ini (Rp)', 33000000]],
+  rumus: 'Unit selesai = Awal + Masuk − WIP akhir. Unit ekuivalen = Selesai + WIP akhir × %selesai. Biaya per unit ekuivalen = (Biaya awal + Biaya periode) ÷ Unit ekuivalen.',
+  c: v => { const sel = v.awal + v.masuk - v.akhir, eb = sel + v.akhir * v.pb / 100, ek = sel + v.akhir * v.pk / 100, ub = d(v.bab + v.bpb, eb), uk = d(v.bak + v.bpk, ek),
+      hs = sel * (ub + uk), wb = v.akhir * v.pb / 100 * ub, wk = v.akhir * v.pk / 100 * uk;
+    return [['Unit selesai (ditransfer)', sel, 'n'], ['Unit ekuivalen bahan', eb, 'n'], ['Unit ekuivalen konversi', ek, 'n'], ['Biaya bahan per unit ekuivalen', ub], ['Biaya konversi per unit ekuivalen', uk],
+      ['*Harga pokok per unit', ub + uk], ['*HP barang selesai', hs], ['WIP akhir: bahan', wb], ['WIP akhir: konversi', wk], ['*Total WIP akhir', wb + wk],
+      ['Total dipertanggungjawabkan', hs + wb + wk], ['Total biaya dibebankan', v.bab + v.bak + v.bpb + v.bpk]]; } },
+
+{ id: 'varians', t: 'Varians Biaya Standar', desc: 'Analisis varians bahan baku dan tenaga kerja langsung. (U) berarti tidak menguntungkan, (F) menguntungkan.',
+  f: [['unit', 'Unit diproduksi', 1000], ['sq', 'Standar kuantitas bahan per unit', 2], ['sp', 'Standar harga bahan (Rp)', 10000], ['sh', 'Standar jam kerja per unit', 3], ['sr', 'Standar tarif per jam (Rp)', 15000],
+      ['aq', 'Kuantitas bahan aktual dipakai', 2100], ['ap', 'Harga bahan aktual (Rp)', 10500], ['ah', 'Jam kerja aktual', 3100], ['ar', 'Tarif aktual per jam (Rp)', 14500]],
+  rumus: 'Varians harga = (Harga aktual − Standar) × Kuantitas aktual. Varians kuantitas = (Kuantitas aktual − Standar diizinkan) × Harga standar. Tarif dan efisiensi tenaga kerja dihitung sejalan. Positif = U.',
+  c: v => { const vh = (v.ap - v.sp) * v.aq, vk = (v.aq - v.sq * v.unit) * v.sp, vt = (v.ar - v.sr) * v.ah, ve = (v.ah - v.sh * v.unit) * v.sr;
+    return [['Varians harga bahan', vh, 'v'], ['Varians kuantitas bahan', vk, 'v'], ['*Total varians bahan', vh + vk, 'v'], ['Varians tarif tenaga kerja', vt, 'v'], ['Varians efisiensi tenaga kerja', ve, 'v'],
+      ['*Total varians tenaga kerja', vt + ve, 'v'], ['Biaya standar bahan + TK', v.unit * (v.sq * v.sp + v.sh * v.sr)], ['Biaya aktual bahan + TK', v.aq * v.ap + v.ah * v.ar]]; } },
+
+{ id: 'costing', t: 'Absorption vs Variable Costing', desc: 'Perbandingan laba di antara dua metode saat produksi dan penjualan berbeda.',
+  f: [['prod', 'Unit diproduksi', 10000], ['jual', 'Unit terjual', 8000], ['harga', 'Harga jual per unit (Rp)', 100000], ['vc', 'Biaya produksi variabel per unit (Rp)', 40000], ['foh', 'BOP tetap total (Rp)', 200000000],
+      ['vs', 'Biaya penjualan variabel per unit (Rp)', 5000], ['fs', 'Biaya penjualan & administrasi tetap (Rp)', 100000000]],
+  rumus: 'Absorption: BOP tetap masuk harga pokok produk dan ikut persediaan. Variable: BOP tetap langsung jadi beban periode. Selisih laba = (Produksi − Penjualan) × BOP tetap per unit.',
+  c: v => { const fx = d(v.foh, v.prod), s = v.jual * v.harga, ga = s - v.jual * (v.vc + fx) - v.vs * v.jual - v.fs, gv = s - v.jual * (v.vc + v.vs) - v.foh - v.fs;
+    return [['Penjualan', s], ['BOP tetap per unit', fx], ['HP per unit (absorption)', v.vc + fx], ['HP per unit (variable)', v.vc], ['*Laba absorption costing', ga], ['*Laba variable costing', gv],
+      ['Selisih laba', ga - gv], ['Persediaan akhir (absorption)', (v.prod - v.jual) * (v.vc + fx)], ['Persediaan akhir (variable)', (v.prod - v.jual) * v.vc]]; } }
+];
+
+let cur = 0;
+function tabs() {
+  document.getElementById('tabs').innerHTML = MODS.map((m, i) =>
+    `<button onclick="sel(${i})" class="whitespace-nowrap text-xs px-3 py-1.5 rounded-md ${i === cur ? 'bg-white text-slate-900 font-semibold' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">${m.t.split(' (')[0]}</button>`).join('');
+}
+function sel(i) { cur = i; tabs(); form(); }
+function form() {
+  const m = MODS[cur];
+  document.getElementById('m-title').textContent = m.t;
+  document.getElementById('m-desc').textContent = m.desc;
+  document.getElementById('rumus').innerHTML = '<b class="text-slate-800">Rumus: </b>' + m.rumus;
+  document.getElementById('form').innerHTML = m.f.map(f => f[3] === 'ta'
+    ? `<div class="sm:col-span-2"><label class="block text-xs font-medium text-slate-600 mb-1">${f[1]}</label><textarea id="${f[0]}" rows="6" oninput="calc()" class="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">${f[2]}</textarea></div>`
+    : `<div><label class="block text-xs font-medium text-slate-600 mb-1">${f[1]}</label><input type="number" id="${f[0]}" value="${f[2]}" oninput="calc()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></div>`).join('');
+  calc();
+}
+function resetMod() { form(); }
+function calc() {
+  const m = MODS[cur], v = {};
+  m.f.forEach(f => { const e = document.getElementById(f[0]); v[f[0]] = f[3] === 'ta' ? e.value : (parseFloat(e.value) || 0); });
+  let res; try { res = m.c(v); } catch (e) { res = [['Data belum valid', 0, 'n']]; }
+  const out = document.getElementById('out');
+  if (res.h) {
+    out.innerHTML = `<table class="w-full text-left"><thead><tr class="border-b border-slate-300">${res.h.map((h, i) => `<th class="py-2 font-semibold ${i ? 'text-right' : ''}">${h}</th>`).join('')}</tr></thead><tbody>` +
+      res.r.map(r => `<tr class="border-b border-slate-100">${r.map((c, i) => `<td class="py-2 tabular-nums ${i ? 'text-right' : 'font-medium'}">${c}</td>`).join('')}</tr>`).join('') + '</tbody></table>';
+  } else {
+    out.innerHTML = '<table class="w-full">' + res.map(([l, x, t]) => { const b = l[0] === '*'; return `<tr class="${b ? 'bg-slate-50 font-semibold text-slate-900' : 'text-slate-600'} border-b border-slate-100"><td class="py-2 px-2">${b ? l.slice(1) : l}</td><td class="py-2 px-2 text-right tabular-nums">${fmt(x, t)}</td></tr>`; }).join('') + '</table>';
+  }
+}
+tabs(); form();
+</script>
+</body>
+</html>

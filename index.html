@@ -22,10 +22,10 @@ input:focus,textarea:focus{outline:2px solid #0d9488;outline-offset:1px;border-c
     <div class="text-sm font-semibold tracking-wide text-teal-300">Kalkulator Akuntansi Biaya</div>
     <div>
       <h1 class="text-4xl font-extrabold leading-tight max-w-md">Hitung biaya produksi tanpa buka buku catatan.</h1>
-      <p class="mt-4 text-slate-300 max-w-md leading-relaxed">Tujuh perhitungan yang sering keluar di tugas dan ujian akuntansi biaya, lengkap dengan rumusnya.</p>
+      <p class="mt-4 text-slate-300 max-w-md leading-relaxed">Delapan perhitungan yang sering keluar di tugas dan ujian akuntansi biaya, lengkap dengan rumusnya.</p>
       <ul class="mt-8 grid grid-cols-2 gap-x-6 gap-y-2 text-sm text-slate-200 max-w-md">
         <li>BEP & CVP</li><li>Tarif BOP & job order</li><li>Upah Halsey, Rowan, Bart</li><li>FIFO, LIFO, average</li>
-        <li>Harga pokok proses</li><li>Varians biaya standar</li><li>Absorption & variable costing</li>
+        <li>Harga pokok proses</li><li>Varians biaya standar</li><li>Absorption & variable costing</li><li>Penjualan per item</li>
       </ul>
     </div>
     <div class="text-xs text-slate-400">Akun hanya tersimpan di browser perangkat ini.</div>
@@ -57,7 +57,7 @@ input:focus,textarea:focus{outline:2px solid #0d9488;outline-offset:1px;border-c
   <aside class="ledger text-white no-print lg:sticky lg:top-0 lg:h-screen p-4 lg:p-5 flex lg:flex-col gap-3 lg:gap-6">
     <div class="hidden lg:block">
       <div class="font-extrabold text-lg leading-tight">Akuntansi Biaya</div>
-      <div class="text-xs text-slate-400 mt-1">Kalkulator 7 modul</div>
+      <div class="text-xs text-slate-400 mt-1">Kalkulator 8 modul</div>
     </div>
     <nav id="tabs" class="flex lg:flex-col gap-1 overflow-x-auto flex-1"></nav>
     <div class="hidden lg:block text-xs text-slate-400 border-t border-white/10 pt-4">
@@ -68,9 +68,11 @@ input:focus,textarea:focus{outline:2px solid #0d9488;outline-offset:1px;border-c
   <div>
     <div class="no-print flex items-center justify-end gap-3 px-6 py-3 border-b border-slate-200 bg-white">
       <button onclick="window.print()" class="text-xs font-semibold border border-slate-300 hover:bg-slate-50 px-3 py-1.5 rounded-lg">Cetak</button>
-      <button onclick="logout()" class="lg:hidden text-xs font-semibold text-teal-700 px-3 py-1.5">Keluar</button>
+      <button onclick="logout()" class="text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 rounded-lg">Keluar</button>
     </div>
     <main class="max-w-5xl mx-auto px-5 lg:px-8 py-7">
+      <div id="home" class="hidden"></div>
+      <div id="modview">
       <h2 id="m-title" class="text-2xl font-extrabold"></h2>
       <p id="m-desc" class="text-sm text-slate-500 mt-1 max-w-2xl"></p>
       <div class="grid xl:grid-cols-5 gap-6 mt-6">
@@ -87,6 +89,7 @@ input:focus,textarea:focus{outline:2px solid #0d9488;outline-offset:1px;border-c
           </div>
           <div id="rumus" class="bg-teal-50 border border-teal-100 rounded-xl p-4 text-sm text-slate-700 leading-relaxed"></div>
         </section>
+      </div>
       </div>
     </main>
   </div>
@@ -169,15 +172,48 @@ const MODS = [
   rumus: 'Absorption: BOP tetap masuk harga pokok produk dan ikut persediaan. Variable: BOP tetap langsung jadi beban periode. Selisih laba = (Produksi − Penjualan) × BOP tetap per unit.',
   c: v => { const fx = d(v.foh, v.prod), s = v.jual * v.harga, ga = s - v.jual * (v.vc + fx) - v.vs * v.jual - v.fs, gv = s - v.jual * (v.vc + v.vs) - v.foh - v.fs;
     return [['Penjualan', s], ['BOP tetap per unit', fx], ['HP per unit (absorption)', v.vc + fx], ['HP per unit (variable)', v.vc], ['*Laba absorption costing', ga], ['*Laba variable costing', gv],
-      ['Selisih laba', ga - gv], ['Persediaan akhir (absorption)', (v.prod - v.jual) * (v.vc + fx)], ['Persediaan akhir (variable)', (v.prod - v.jual) * v.vc]]; } }
+      ['Selisih laba', ga - gv], ['Persediaan akhir (absorption)', (v.prod - v.jual) * (v.vc + fx)], ['Persediaan akhir (variable)', (v.prod - v.jual) * v.vc]]; } },
+
+{ id: 'penjualan', t: 'Penjualan per Item', desc: 'Satu item per baris: nama, unit terjual, harga jual, HPP per unit. Hasilnya laba kotor, margin, dan kontribusi tiap item.',
+  f: [['items', 'Data item (nama, unit terjual, harga jual, HPP per unit)', 'Kopi Susu,120,18000,9000\nTeh Tarik,80,12000,5000\nRoti Bakar,60,15000,8000\nGorengan,150,3000,1500', 'ta'], ['bo', 'Biaya operasional periode (Rp)', 500000]],
+  rumus: 'Penjualan = Unit × Harga. HPP = Unit × HPP per unit. Laba kotor = Penjualan − HPP. Margin = Laba kotor ÷ Penjualan. Kontribusi = Laba kotor item ÷ Total laba kotor.',
+  c: v => { const it = lines(v.items).map(x => { const u = +x[1] || 0, h = +x[2] || 0, c = +x[3] || 0; return { n: x[0], u, s: u * h, k: u * c, g: u * (h - c) }; });
+    const T = it.reduce((a, x) => ({ u: a.u + x.u, s: a.s + x.s, k: a.k + x.k, g: a.g + x.g }), { u: 0, s: 0, k: 0, g: 0 });
+    const r = it.map(x => [x.n, fmt(x.u, 'n'), fmt(x.s), fmt(x.k), fmt(x.g), fmt(d(x.g, x.s) * 100, 'p'), fmt(d(x.g, T.g) * 100, 'p')]);
+    r.push(['Total', fmt(T.u, 'n'), fmt(T.s), fmt(T.k), fmt(T.g), fmt(d(T.g, T.s) * 100, 'p'), '100%']);
+    const best = it.slice().sort((a, b) => b.g - a.g)[0];
+    return { h: ['Item', 'Unit', 'Penjualan', 'HPP', 'Laba kotor', 'Margin', 'Kontribusi'], r, bold: 1, hero: ['Laba bersih' + (best ? ' (item terbaik: ' + best.n + ')' : ''), T.g - v.bo] }; } }
 ];
 
-let cur = 0;
+let cur = -1;
 function tabs() {
-  document.getElementById('tabs').innerHTML = MODS.map((m, i) =>
+  document.getElementById('tabs').innerHTML = `<button onclick="sel(-1)" class="whitespace-nowrap text-left text-sm px-3 py-2 rounded-lg ${cur === -1 ? 'bg-white/15 text-white font-semibold' : 'text-slate-300 hover:bg-white/10'}">Beranda</button>` + MODS.map((m, i) =>
     `<button onclick="sel(${i})" class="whitespace-nowrap text-left text-sm px-3 py-2 rounded-lg ${i === cur ? 'bg-white/15 text-white font-semibold' : 'text-slate-300 hover:bg-white/10'}">${m.t.split(' (')[0]}</button>`).join('');
 }
-function sel(i) { cur = i; tabs(); form(); window.scrollTo(0, 0); }
+const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+function view() {
+  const h = cur < 0;
+  document.getElementById('home').classList.toggle('hidden', !h);
+  document.getElementById('modview').classList.toggle('hidden', h);
+  if (h) home(); else form();
+}
+function home() {
+  const u = esc(sessionStorage.getItem(SK) || ''), tgl = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  document.getElementById('home').innerHTML = `
+    <div class="bg-[#0f2a3d] text-white rounded-2xl p-6 lg:p-8 flex flex-wrap items-center justify-between gap-4">
+      <div><div class="text-sm text-teal-300">${tgl}</div>
+        <h2 class="text-2xl lg:text-3xl font-extrabold mt-1">Selamat datang, ${u}</h2>
+        <p class="text-slate-300 mt-2 max-w-lg text-sm leading-relaxed">Pilih salah satu perhitungan di bawah. Semua hasil langsung berubah saat Anda mengisi data.</p></div>
+      <button onclick="logout()" class="no-print bg-white/10 hover:bg-white/20 border border-white/20 text-sm font-semibold px-4 py-2 rounded-lg">Keluar</button>
+    </div>
+    <h3 class="font-bold mt-8 mb-3">Semua modul</h3>
+    <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">` + MODS.map((m, i) => `
+      <button onclick="sel(${i})" class="text-left bg-white border border-slate-200 hover:border-teal-500 rounded-xl p-4 transition">
+        <div class="font-semibold">${m.t.split(' (')[0]}</div>
+        <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">${m.desc}</p>
+      </button>`).join('') + '</div>';
+}
+function sel(i) { cur = i; tabs(); view(); window.scrollTo(0, 0); }
 function form() {
   const m = MODS[cur];
   document.getElementById('m-title').textContent = m.t;
@@ -195,9 +231,9 @@ function calc() {
   let res; try { res = m.c(v); } catch (e) { res = [['Data belum valid', 0, 'n']]; }
   const out = document.getElementById('out'), hero = document.getElementById('hero');
   if (res.h) {
-    hero.innerHTML = '';
+    hero.innerHTML = res.hero ? `<div class="bg-[#0f2a3d] text-white rounded-xl p-5"><div class="text-sm text-slate-300">${res.hero[0]}</div><div class="text-3xl font-extrabold mt-1">${fmt(res.hero[1])}</div></div>` : '';
     out.innerHTML = `<table class="w-full text-left"><thead><tr class="border-b border-slate-300">${res.h.map((h, i) => `<th class="py-2 font-semibold ${i ? 'text-right' : ''}">${h}</th>`).join('')}</tr></thead><tbody>` +
-      res.r.map(r => `<tr class="border-b border-slate-100">${r.map((c, i) => `<td class="py-2.5 ${i ? 'text-right' : 'font-semibold'}">${c}</td>`).join('')}</tr>`).join('') + '</tbody></table>';
+      res.r.map((r, ri) => `<tr class="border-b border-slate-100 ${res.bold && ri === res.r.length - 1 ? 'font-bold bg-slate-50' : ''}">${r.map((c, i) => `<td class="py-2.5 ${i ? 'text-right' : 'font-semibold'}">${c}</td>`).join('')}</tr>`).join('') + '</tbody></table>';
   } else {
     const hi = res.findIndex(r => r[0][0] === '*'), h = res[hi < 0 ? 0 : hi];
     hero.innerHTML = `<div class="bg-[#0f2a3d] text-white rounded-xl p-5"><div class="text-sm text-slate-300">${h[0].replace('*', '')}</div><div class="text-3xl font-extrabold mt-1">${fmt(h[1], h[2])}</div></div>`;
@@ -246,7 +282,7 @@ function start() {
   const u = sessionStorage.getItem(SK);
   document.getElementById('auth').classList.toggle('hidden', !!u);
   document.getElementById('app').classList.toggle('hidden', !u);
-  if (u) { document.getElementById('who').textContent = u; tabs(); form(); }
+  if (u) { document.getElementById('who').textContent = u; cur = -1; tabs(); view(); }
 }
 function logout() { sessionStorage.removeItem(SK); document.getElementById('p').value = ''; setMode('login'); start(); }
 setMode('login'); start();
